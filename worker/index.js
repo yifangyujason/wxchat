@@ -772,6 +772,71 @@ api.post('/clear-all', async (c) => {
   }
 })
 
+// 删除单条消息
+api.delete('/messages/:id', async (c) => {
+  try {
+    const { DB, R2 } = c.env
+    const messageId = c.req.param('id')
+
+    if (!messageId) {
+      return c.json({
+        success: false,
+        error: '消息ID不能为空'
+      }, 400)
+    }
+
+    // 获取消息信息（检查是否有关联文件）
+    const messageStmt = DB.prepare(`
+      SELECT m.*, f.r2_key, f.id as file_id
+      FROM messages m
+      LEFT JOIN files f ON m.file_id = f.id
+      WHERE m.id = ?
+    `)
+    const message = await messageStmt.bind(messageId).first()
+
+    if (!message) {
+      return c.json({
+        success: false,
+        error: '消息不存在'
+      }, 404)
+    }
+
+    // 如果有关联的文件，先删除R2中的文件
+    if (message.r2_key && message.file_id) {
+      try {
+        // 删除R2文件
+        await R2.delete(message.r2_key)
+        console.log(`已删除R2文件: ${message.r2_key}`)
+        
+        // 删除files表中的记录
+        const deleteFileStmt = DB.prepare('DELETE FROM files WHERE id = ?')
+        await deleteFileStmt.bind(message.file_id).run()
+        console.log(`已删除文件记录: ${message.file_id}`)
+      } catch (error) {
+        console.error('删除关联文件失败:', error)
+        // 继续删除消息记录
+      }
+    }
+
+    // 删除消息记录
+    const deleteMessageStmt = DB.prepare('DELETE FROM messages WHERE id = ?')
+    await deleteMessageStmt.bind(messageId).run()
+
+    return c.json({
+      success: true,
+      message: '消息已删除',
+      deletedMessageId: messageId
+    })
+  } catch (error) {
+    console.error('删除消息失败:', error)
+    return c.json({
+      success: false,
+      error: error.message
+    }, 500)
+  }
+})
+
+
 // Server-Sent Events 实时通信
 api.get('/events', async (c) => {
   const deviceId = c.req.query('deviceId')

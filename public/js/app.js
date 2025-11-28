@@ -54,6 +54,13 @@ class WeChatApp {
                 PWA.init();
             }
 
+            // 初始化右键菜单
+            if (typeof ContextMenu !== 'undefined') {
+                ContextMenu.init();
+                window.ContextMenu = ContextMenu;
+                console.log('✅ 右键菜单功能已启用');
+            }
+
             // 初始化AI模块
             if (typeof AIUI !== 'undefined') {
                 AIUI.init();
