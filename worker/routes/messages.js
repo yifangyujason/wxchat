@@ -72,4 +72,62 @@ messages.post('/', async (c) => {
   }
 })
 
+// 删除消息
+messages.delete('/:id', async (c) => {
+  try {
+    const { DB } = c.env
+    const messageId = c.req.param('id')
+
+    if (!messageId) {
+      return c.json({
+        success: false,
+        error: '消息ID不能为空'
+      }, 400)
+    }
+
+    // 先查询消息是否存在，以及是否有关联的文件
+    const getMessageStmt = DB.prepare(`
+      SELECT file_id FROM messages WHERE id = ?
+    `)
+
+    const message = await getMessageStmt.bind(messageId).first()
+
+    if (!message) {
+      return c.json({
+        success: false,
+        error: '消息不存在'
+      }, 404)
+    }
+
+    // 删除消息
+    const deleteMessageStmt = DB.prepare(`
+      DELETE FROM messages WHERE id = ?
+    `)
+
+    const result = await deleteMessageStmt.bind(messageId).run()
+
+    if (!result.success) {
+      throw new Error('删除消息失败')
+    }
+
+    // 如果消息关联了文件，也需要删除文件记录
+    if (message.file_id) {
+      const deleteFileStmt = DB.prepare(`
+        DELETE FROM files WHERE id = ?
+      `)
+      await deleteFileStmt.bind(message.file_id).run()
+    }
+
+    return c.json({
+      success: true,
+      data: { deleted: result.meta.changes }
+    })
+  } catch (error) {
+    return c.json({
+      success: false,
+      error: error.message
+    }, 500)
+  }
+})
+
 export default messages
