@@ -44,10 +44,9 @@ class RealtimeManager {
                     const data = JSON.parse(event.data);
 
                     if (data.newMessages > 0) {
-                        // 有新消息，触发刷新
+                        // 只发事件，具体的加载交给 messageHandler 的 newMessages 监听器，
+                        // 否则一次推送会触发两轮请求（浪费额度），滚动方向也会打架
                         this.emit('newMessages', data);
-                        // 立即加载消息，强制滚动到底部
-                        MessageHandler.loadMessages(true);
                     }
                 } catch (error) {
                     // 静默处理解析错误
@@ -145,9 +144,8 @@ class RealtimeManager {
             const data = await response.json();
 
             if (data.success && data.hasNewMessages) {
+                // 同上：只发事件，别在这里再加载一次
                 this.emit('newMessages', { newMessages: data.newMessageCount });
-                // 立即加载消息，强制滚动到底部
-                MessageHandler.loadMessages(true);
             }
 
             // 设置连接状态

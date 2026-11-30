@@ -95,10 +95,18 @@ const API = {
         }
     },
     
-    // 获取消息列表
-    async getMessages(limit = CONFIG.UI.MESSAGE_LOAD_LIMIT, offset = 0) {
+    // 获取消息列表（按会话分页）
+    // options: { conversationId, limit, offset }
+    async getMessages(options = {}) {
+        const {
+            conversationId = 1,
+            limit = CONFIG.UI.MESSAGE_LOAD_LIMIT,
+            offset = 0
+        } = options;
+
         try {
             const response = await this.get(CONFIG.API.ENDPOINTS.MESSAGES, {
+                conversationId,
                 limit,
                 offset
             });
@@ -117,11 +125,12 @@ const API = {
     },
     
     // 发送文本消息
-    async sendMessage(content, deviceId) {
+    async sendMessage(content, deviceId, conversationId = 1) {
         try {
             const response = await this.post(CONFIG.API.ENDPOINTS.MESSAGES, {
                 content,
-                deviceId
+                deviceId,
+                conversationId
             });
 
             if (response.success) {
@@ -135,27 +144,8 @@ const API = {
         }
     },
 
-    // 发送AI消息
-    async sendAIMessage(content, deviceId = 'ai-system', type = 'ai_response') {
-        try {
-            const response = await this.post('/api/ai/message', {
-                content,
-                deviceId,
-                type
-            });
-
-            if (response && response.success) {
-                return response.data;
-            } else {
-                throw new Error(response?.error || 'AI消息发送失败');
-            }
-        } catch (error) {
-            throw error;
-        }
-    },
-    
     // 上传文件
-    async uploadFile(file, deviceId, onProgress = null) {
+    async uploadFile(file, deviceId, onProgress = null, conversationId = 1) {
         try {
             // 验证文件大小
             if (!Utils.validateFileSize(file.size)) {
@@ -165,6 +155,7 @@ const API = {
             const formData = new FormData();
             formData.append('file', file);
             formData.append('deviceId', deviceId);
+            formData.append('conversationId', conversationId);
             
             // 如果需要进度回调，可以使用XMLHttpRequest
             if (onProgress) {
@@ -389,12 +380,15 @@ const API = {
         }
     },
 
-    // 清空所有数据
-    async clearAllData(confirmCode) {
+    // 清空数据（默认清当前会话，传 conversationId 指定会话）
+    async clearAllData(confirmCode, conversationId = undefined) {
         try {
-            const response = await this.post(CONFIG.API.ENDPOINTS.CLEAR_ALL, {
-                confirmCode
-            });
+            const payload = { confirmCode };
+            if (conversationId !== undefined) {
+                payload.conversationId = conversationId;
+            }
+
+            const response = await this.post(CONFIG.API.ENDPOINTS.CLEAR_ALL, payload);
 
             if (response.success) {
                 return response.data;
@@ -405,6 +399,54 @@ const API = {
             console.error('数据清理失败:', error);
             throw new Error(error.message || CONFIG.ERRORS.CLEAR_FAILED);
         }
+    },
+
+    // ===== 会话管理 =====
+
+    // 获取会话列表
+    async getConversations() {
+        try {
+            const response = await this.get(CONFIG.API.ENDPOINTS.CONVERSATIONS);
+            if (response && response.success) {
+                return response.data || [];
+            }
+            throw new Error(response?.error || '获取会话列表失败');
+        } catch (error) {
+            console.error('获取会话列表失败:', error);
+            throw error;
+        }
+    },
+
+    // 创建会话
+    async createConversation(name, remark = '') {
+        const response = await this.post(CONFIG.API.ENDPOINTS.CONVERSATIONS, { name, remark });
+        if (response && response.success) {
+            return response.data;
+        }
+        throw new Error(response?.error || '创建会话失败');
+    },
+
+    // 更新会话（重命名 / 改备注）
+    async updateConversation(conversationId, payload = {}) {
+        const response = await this.request(`${CONFIG.API.ENDPOINTS.CONVERSATIONS}/${conversationId}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+        });
+        if (response && response.success) {
+            return response.data;
+        }
+        throw new Error(response?.error || '更新会话失败');
+    },
+
+    // 删除会话
+    async deleteConversation(conversationId) {
+        const response = await this.request(`${CONFIG.API.ENDPOINTS.CONVERSATIONS}/${conversationId}`, {
+            method: 'DELETE'
+        });
+        if (response && response.success) {
+            return response.data || {};
+        }
+        throw new Error(response?.error || '删除会话失败');
     }
 };
 

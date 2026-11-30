@@ -1,9 +1,9 @@
 // 微信文件传输助手 Service Worker
 // 提供离线缓存和后台同步功能
 
-const CACHE_NAME = 'wxchat-v2.2.0';
-const STATIC_CACHE_NAME = 'wxchat-static-v2.2.0';
-const DYNAMIC_CACHE_NAME = 'wxchat-dynamic-v2.2.0';
+const CACHE_NAME = 'wxchat-v2.7.10';
+const STATIC_CACHE_NAME = 'wxchat-static-v2.7.10';
+const DYNAMIC_CACHE_NAME = 'wxchat-dynamic-v2.7.10';
 
 // 需要缓存的静态资源
 const STATIC_ASSETS = [
@@ -16,10 +16,11 @@ const STATIC_ASSETS = [
   '/css/layout.css',
   '/css/messages.css',
   '/css/input.css',
-  '/css/ai-chat.css',
   '/css/modals.css',
   '/css/auth-page.css',
   '/css/mobile.css',
+  '/css/conversations.css',
+  '/css/chat-redesign.css',
   '/js/config.js',
   '/js/utils.js',
   '/js/auth.js',
@@ -28,6 +29,8 @@ const STATIC_ASSETS = [
   '/js/fileUpload.js',
   '/js/realtime.js',
   '/js/messageHandler.js',
+  '/js/conversation/conversationManager.js',
+  '/js/conversation/conversationUI.js',
   '/js/pwa.js',
   '/js/app.js',
   '/icons/android/android-launchericon-192-192.png',
@@ -37,16 +40,16 @@ const STATIC_ASSETS = [
   'https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js'
 ];
 
-// 需要网络优先的资源（API请求等）
+// 需要网络优先的资源（API请求、代码与样式，保证更新即时生效）
 const NETWORK_FIRST_PATTERNS = [
   /\/api\//,
-  /\/auth\//
+  /\/auth\//,
+  /\.(?:css|js)$/
 ];
 
-// 需要缓存优先的资源
+// 需要缓存优先的资源（图片、图标等不常变的资源）
 const CACHE_FIRST_PATTERNS = [
   /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/,
-  /\.(?:css|js)$/,
   /\/icons\//
 ];
 

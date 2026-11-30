@@ -39,6 +39,11 @@ const ContextMenu = {
                 <span>复制文字</span>
             </div>
             <div class="context-menu-divider"></div>
+            <div class="context-menu-item" data-action="select">
+                <span class="menu-icon">✂️</span>
+                <span>选取文字</span>
+            </div>
+            <div class="context-menu-divider"></div>
             <div class="context-menu-item danger" data-action="delete">
                 <span class="menu-icon">🗑️</span>
                 <span>删除消息</span>
@@ -279,6 +284,9 @@ const ContextMenu = {
     async handleAction(action) {
         console.log('ContextMenu: 处理动作', action);
         switch (action) {
+            case 'select':
+                this.handleSelect();
+                break;
             case 'copy':
                 await this.handleCopy();
                 break;
@@ -288,6 +296,110 @@ const ContextMenu = {
         }
     },
     
+    // 处理选取文字
+    handleSelect() {
+        if (!this.currentMessageId) {
+            console.log('ContextMenu: 没有当前消息ID，无法选取文字');
+            return;
+        }
+
+        const messageElement = document.querySelector(`[data-message-id="${this.currentMessageId}"]`);
+        if (!messageElement) {
+            console.log('ContextMenu: 找不到消息元素');
+            return;
+        }
+
+        console.log('ContextMenu: 开始选取文字');
+
+        // 获取可选择的文本内容
+        const selectableElement = this.getSelectableElement(messageElement);
+        if (!selectableElement) {
+            if (window.UI && typeof UI.showError === 'function') {
+                UI.showError('没有可选择的文字内容');
+            }
+            return;
+        }
+
+        // 选择所有文本
+        this.selectAllText(selectableElement);
+
+        // 移动端显示不同的提示
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        if (window.UI && typeof UI.showSuccess === 'function') {
+            if (isMobile) {
+                UI.showSuccess('文字已全选，可拖动调整选择范围');
+            } else {
+                UI.showSuccess('文字已全选，可拖动调整选择范围');
+            }
+        }
+
+        // 高亮显示消息
+        messageElement.classList.add('highlight-select');
+
+        // 移动端保持更长时间的高亮
+        const highlightDuration = isMobile ? 5000 : 3000;
+        setTimeout(() => {
+            messageElement.classList.remove('highlight-select');
+        }, highlightDuration);
+    },
+
+    // 获取可选择的消息元素
+    getSelectableElement(messageElement) {
+        // 尝试多种方式找到可选择的文本元素
+
+        // 1. 文本消息
+        const textMessage = messageElement.querySelector('.text-message');
+        if (textMessage) {
+            return textMessage;
+        }
+
+        // 2. 文件消息的文件名
+        const fileName = messageElement.querySelector('.file-name');
+        if (fileName) {
+            return fileName;
+        }
+
+        // 3. AI消息
+        const aiMessage = messageElement.querySelector('.ai-response-message .text-message');
+        if (aiMessage) {
+            return aiMessage;
+        }
+
+        // 4. 消息内容容器
+        const messageContent = messageElement.querySelector('.message-content');
+        if (messageContent) {
+            return messageContent;
+        }
+
+        // 5. 整个消息元素的文本内容
+        return messageElement;
+    },
+
+    // 选择全部文本（作为起点，用户可以调整）
+    selectAllText(element) {
+        // 启用文本选择
+        element.style.userSelect = 'text';
+        element.style.webkitUserSelect = 'text';
+        element.style.MozUserSelect = 'text';
+        element.style.msUserSelect = 'text';
+
+        // 添加可选择的CSS类
+        element.classList.add('text-selectable');
+
+        // 选择所有文本作为起点
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+
+        // 移动端添加特殊样式
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        if (isMobile) {
+            element.classList.add('text-selectable-mobile');
+        }
+    },
+
     // 处理复制
     async handleCopy() {
         if (!this.currentMessageContent || this.currentMessageContent === '无内容') {

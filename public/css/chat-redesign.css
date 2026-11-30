@@ -1,0 +1,582 @@
+/* ============================================
+   右侧会话区视觉重做（参考 DeepSeek 对话页）
+   - 纯白底 + 居中阅读栏
+   - 对面消息：无气泡，正文式排版
+   - 自己消息：浅绿圆角气泡
+   - 输入区：悬浮圆角卡片
+   放在最后加载，覆盖前面的样式
+   ============================================ */
+
+:root {
+  --rp-bg: #ffffff;
+  --rp-surface: #ffffff;
+  --rp-text: #1f2329;
+  --rp-text-sub: #5c6472;
+  --rp-muted: #9aa1ac;
+  --rp-line: #eef0f2;
+  --rp-line-strong: #e2e5e9;
+  --rp-hover: #f4f5f6;
+  --rp-own-bubble: #ddf4e8;
+  --rp-own-text: #0f2f1d;
+  --rp-icon-tile: #f4f6f8;
+  --rp-input-border: #e4e7ea;
+  --rp-col-half: 410px; /* 阅读栏 820px 的一半 */
+  --rp-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04),
+    0 10px 24px -14px rgba(16, 24, 40, 0.16);
+  --rp-shadow-input: 0 1px 2px rgba(16, 24, 40, 0.03),
+    0 12px 28px -18px rgba(16, 24, 40, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rp-bg: #141414;
+    --rp-surface: #1a1a1a;
+    --rp-text: #ececec;
+    --rp-text-sub: #b4b8bf;
+    --rp-muted: #8b9099;
+    --rp-line: #262626;
+    --rp-line-strong: #303030;
+    --rp-hover: #232323;
+    --rp-own-bubble: #1e3527;
+    --rp-own-text: #e6f4ec;
+    --rp-icon-tile: #242424;
+    --rp-input-border: #2e2e2e;
+    --rp-shadow-card: none;
+    --rp-shadow-input: none;
+  }
+}
+
+/* ---- 主区域：始终铺满，不再被 480px 限成中间一条缝 ---- */
+.app-shell .app {
+  flex: 1;
+  max-width: none;
+  margin: 0;
+  background: var(--rp-bg);
+}
+
+/* ---- 顶部栏 ---- */
+.chat-header {
+  height: 56px;
+  padding: 0 16px;
+  gap: 4px;
+  background: var(--rp-surface);
+  border-bottom: 1px solid var(--rp-line);
+}
+
+.chat-header-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--rp-text-sub);
+}
+
+.chat-header-btn:hover {
+  background: var(--rp-hover);
+}
+
+/* 刷新按钮：点击时图标转一圈作为反馈 */
+#refreshBtn svg {
+  transform-origin: 50% 50%;
+}
+
+#refreshBtn.is-spinning svg {
+  animation: rp-spin 600ms linear;
+}
+
+@keyframes rp-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.chat-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--rp-text);
+  letter-spacing: 0.01em;
+}
+
+.chat-title-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-title-remark {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 40%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--rp-hover);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--rp-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 消息列表：纯白 + 阅读栏 ---- */
+.message-list {
+  background: var(--rp-bg);
+  padding: 26px 20px 10px;
+  gap: 22px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.16) transparent;
+}
+
+@media (min-width: 900px) {
+  .message-list {
+    padding-top: 32px;
+    padding-left: max(32px, calc(50% - var(--rp-col-half)));
+    padding-right: max(32px, calc(50% - var(--rp-col-half)));
+  }
+}
+
+.message-list::-webkit-scrollbar {
+  width: 8px;
+  display: block;
+}
+
+.message-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.14);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.message-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.24);
+  background-clip: content-box;
+}
+
+/* ---- 消息本体 ---- */
+.message {
+  max-width: 82%;
+}
+
+.message + .message {
+  margin-top: 0;
+}
+
+.message.other .message-content {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--rp-text);
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.message.own .message-content {
+  padding: 10px 14px;
+  border: none;
+  border-radius: 16px;
+  border-bottom-right-radius: 6px;
+  background: var(--rp-own-bubble);
+  color: var(--rp-own-text);
+  box-shadow: none;
+  font-size: 15px;
+  line-height: 1.68;
+}
+
+/* 引用块 / 行内代码在新底色下的对比 */
+.message.other .text-message.markdown-rendered blockquote {
+  border-left-color: var(--rp-line-strong);
+  background: var(--rp-hover);
+}
+
+.message.other .text-message.markdown-rendered code {
+  background: var(--rp-hover);
+}
+
+/* ---- 消息元信息 ---- */
+.message-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--rp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.message.own .message-meta {
+  justify-content: flex-end;
+}
+
+.message-time {
+  color: var(--rp-muted);
+}
+
+/* ---- 文件卡片 ---- */
+.file-message {
+  padding: 12px;
+  border: 1px solid var(--rp-line);
+  border-radius: 16px;
+  background: var(--rp-surface);
+  box-shadow: var(--rp-shadow-card);
+  max-width: 430px;
+  transition: border-color 160ms var(--ease-default),
+    box-shadow 160ms var(--ease-default),
+    transform 160ms var(--ease-default);
+}
+
+.file-message:hover {
+  border-color: var(--rp-line-strong);
+  transform: translateY(-1px);
+}
+
+.message.own .file-message {
+  background: var(--rp-surface);
+}
+
+.file-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.file-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--rp-icon-tile);
+  font-size: 20px;
+}
+
+.file-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--rp-text);
+  word-break: break-word;
+}
+
+.file-size {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--rp-muted);
+}
+
+.download-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--rp-line-strong);
+  border-radius: 999px;
+  background: var(--rp-surface);
+  color: var(--rp-text-sub);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 160ms var(--ease-default);
+}
+
+.download-btn:hover {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+
+.download-btn:active {
+  transform: scale(0.97);
+}
+
+/* 图片预览圆角 */
+.image-preview {
+  border-radius: 14px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.image-preview img {
+  border-radius: 14px;
+  max-width: 100%;
+  display: block;
+}
+
+/* ---- 输入区：悬浮卡片 ---- */
+.input-container {
+  padding: 6px 16px calc(14px + var(--safe-bottom));
+  background: var(--rp-bg);
+  border-top: none;
+}
+
+@media (min-width: 900px) {
+  .input-container {
+    padding-left: max(32px, calc(50% - var(--rp-col-half)));
+    padding-right: max(32px, calc(50% - var(--rp-col-half)));
+    padding-bottom: 20px;
+  }
+}
+
+.input-wrapper {
+  align-items: flex-end;
+  gap: 6px;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--rp-input-border);
+  border-radius: 20px;
+  background: var(--rp-surface);
+  box-shadow: var(--rp-shadow-input);
+  transition: border-color 160ms var(--ease-default),
+    box-shadow 160ms var(--ease-default);
+}
+
+.input-wrapper:focus-within {
+  border-color: rgba(7, 193, 96, 0.55);
+  box-shadow: 0 0 0 3px rgba(7, 193, 96, 0.12), var(--rp-shadow-input);
+}
+
+.file-button {
+  width: 34px;
+  height: 34px;
+  margin-bottom: 1px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--rp-text-sub);
+  font-size: 18px;
+  cursor: pointer;
+  transition: background 160ms var(--ease-default);
+}
+
+.file-button:hover {
+  background: var(--rp-hover);
+}
+
+.input-field-container {
+  background: transparent;
+  border-radius: 0;
+  min-height: 36px;
+}
+
+.input-field-container textarea {
+  padding: 8px 44px 8px 6px;
+  font-size: 15px;
+  line-height: 1.6;
+  max-height: 168px;
+  color: var(--rp-text);
+}
+
+.input-field-container textarea::placeholder {
+  color: var(--rp-muted);
+}
+
+.send-button,
+.function-button {
+  width: 32px;
+  height: 32px;
+  right: 2px;
+  bottom: 2px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  box-shadow: 0 4px 10px rgba(7, 193, 96, 0.28);
+}
+
+.send-button:disabled {
+  box-shadow: none;
+  background: var(--color-gray-300);
+}
+
+.send-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.function-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---- 连接状态：从右上角浮标改成页头胶囊 ---- */
+.connection-status {
+  position: static;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 1;
+  transform: none;
+  pointer-events: none;
+  background: var(--rp-hover);
+  color: var(--rp-muted);
+  transition: color 200ms ease, background 200ms ease;
+}
+
+.connection-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.75;
+}
+
+.connection-status.online,
+.connection-status.offline,
+.connection-status.connecting,
+.connection-status.reconnecting {
+  opacity: 1;
+  transform: none;
+}
+
+.connection-status.online {
+  background: rgba(7, 193, 96, 0.1);
+  color: #07964a;
+}
+
+.connection-status.offline {
+  background: rgba(255, 71, 87, 0.1);
+  color: #d23f4a;
+}
+
+.connection-status.connecting,
+.connection-status.reconnecting {
+  background: rgba(255, 176, 32, 0.14);
+  color: #b47908;
+}
+
+/* ---- 空状态 ---- */
+.empty-state {
+  color: var(--rp-muted);
+  padding: 64px 24px;
+}
+
+.empty-icon {
+  font-size: 40px;
+  opacity: 0.35;
+}
+
+.empty-state p {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--rp-muted);
+}
+
+/* ---- 窄屏收一点留白 ---- */
+@media (max-width: 899px) {
+  .message-list {
+    padding: 20px 14px 8px;
+    gap: 18px;
+  }
+
+  .input-container {
+    padding: 4px 12px calc(12px + var(--safe-bottom));
+  }
+
+  .message {
+    max-width: 88%;
+  }
+
+  .chat-title-remark {
+    display: none;
+  }
+}
+
+/* ============================================
+   移动端修复
+   1) 视口高度用 dvh（键盘收起后自动恢复，不再缩成半屏）
+   2) 输入区回归文档流，不再 fixed 盖住最后一条消息
+   ============================================ */
+@media (max-width: 899px) {
+  /* 整页不滚动：只让消息列表自己滚。
+     body 用 fixed 锁住，iOS 聚焦输入框时就没法把整页往上推（否则会先看到一片灰、
+     输入框被顶到上面去，等高度算完才掉回来） */
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--rp-bg);
+    /* 文档级滚动条也收掉：iOS 在输入框聚焦时会把文档滚一点，别让它露出来 */
+    scrollbar-width: none;
+    /* 文档本身不该有平滑滚动：键盘弹出时被顶上去再「慢慢滚回来」，
+       看起来就是输入框从顶部缓缓滑下来 */
+    scroll-behavior: auto;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+  }
+
+  body {
+    position: fixed;
+    inset: 0;
+  }
+
+  /* 高度跟随 --vh（由 visualViewport 实时更新）：
+     键盘弹出时收缩、收起时恢复，不用 100dvh 是因为 dvh 不随键盘变化。
+     --vv-top 是滚动回不去时剩下的偏移，同步位移才能让输入框留在键盘正上方 */
+  .app-shell {
+    height: calc(var(--vh, 1vh) * 100);
+    transform: translate3d(0, var(--vv-top, 0px), 0);
+    will-change: transform;
+  }
+
+  /* 移动端不要自定义滚动条（iOS 自己会画浮层滚动条），
+     也不要平滑滚动：键盘收放时贴底要瞬时到位，别飘 */
+  .message-list {
+    scrollbar-width: none;
+    scroll-behavior: auto;
+  }
+
+  .message-list::-webkit-scrollbar {
+    width: 0;
+    display: none;
+  }
+
+  .app-shell .app {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .app-main,
+  .chat-container {
+    min-height: 0;
+  }
+
+  .input-container,
+  body.keyboard-open .input-container {
+    position: static;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    transform: none;
+  }
+
+  .message-list {
+    padding-bottom: 16px;
+  }
+}

@@ -1,0 +1,416 @@
+/* ============================================
+   会话侧栏 - Multi-conversation sidebar
+   ============================================ */
+
+/* ---- App Shell：侧栏 + 主区 ---- */
+.app-shell {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  height: calc(var(--vh, 1vh) * 100);
+  overflow: hidden;
+  background: var(--bg-app);
+}
+
+.app-shell .app {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- 侧栏本体 ---- */
+.conversation-sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border-right: 1px solid var(--color-gray-200);
+  height: 100%;
+  overflow: hidden;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-gray-200);
+  flex-shrink: 0;
+  padding-top: calc(14px + var(--safe-top));
+}
+
+.sidebar-title {
+  font-size: var(--text-md);
+  font-weight: var(--font-semibold);
+  color: var(--color-gray-900);
+}
+
+.sidebar-new-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-100);
+  color: var(--color-primary-dark);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-default);
+}
+
+.sidebar-new-btn:hover {
+  background: var(--color-primary-200);
+}
+
+.sidebar-new-btn:active {
+  transform: scale(0.94);
+}
+
+/* ---- 会话列表 ---- */
+.conversation-list {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sidebar-empty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--color-gray-500);
+}
+
+.conversation-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  cursor: pointer;
+  position: relative;
+  transition: background var(--duration-fast) var(--ease-default);
+}
+
+.conversation-item:hover {
+  background: var(--color-gray-100);
+}
+
+.conversation-item.active {
+  background: var(--color-primary-100);
+}
+
+.conversation-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--color-primary);
+}
+
+.conversation-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.conversation-name {
+  font-size: var(--text-base);
+  font-weight: var(--font-medium);
+  color: var(--color-gray-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+
+.conversation-preview {
+  font-size: var(--text-xs);
+  color: var(--color-gray-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.conversation-item-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.conversation-time {
+  font-size: 11px;
+  color: var(--color-gray-500);
+  white-space: nowrap;
+}
+
+.conversation-count {
+  min-height: 14px;
+  font-size: 11px;
+  color: var(--color-gray-500);
+  line-height: 1;
+}
+
+.conversation-more {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-gray-600);
+  cursor: pointer;
+}
+
+.conversation-item:hover .conversation-more,
+.conversation-item.active .conversation-more {
+  display: flex;
+}
+
+.conversation-more:hover {
+  background: var(--color-gray-200);
+}
+
+.sidebar-footer {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  padding-bottom: calc(10px + var(--safe-bottom));
+  border-top: 1px solid var(--color-gray-200);
+  font-size: 11px;
+  color: var(--color-gray-500);
+  text-align: center;
+}
+
+/* ---- 顶部栏 ---- */
+.chat-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--color-gray-200);
+  z-index: var(--z-sticky);
+}
+
+.chat-header-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-gray-700);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-default);
+}
+
+.chat-header-btn:hover {
+  background: var(--color-gray-100);
+}
+
+.chat-header-btn:active {
+  background: var(--color-gray-200);
+}
+
+.chat-header-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: var(--text-base);
+  font-weight: var(--font-semibold);
+  color: var(--color-gray-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- 条目操作菜单 ---- */
+.conversation-menu {
+  position: fixed;
+  z-index: var(--z-popover);
+  min-width: 140px;
+  padding: 6px 0;
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--color-gray-200);
+}
+
+.conversation-menu-item {
+  padding: 9px 16px;
+  font-size: var(--text-sm);
+  color: var(--color-gray-900);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.conversation-menu-item:hover {
+  background: var(--color-gray-100);
+}
+
+.conversation-menu-item.danger {
+  color: var(--color-danger);
+}
+
+.conversation-menu-item.danger:hover {
+  background: var(--color-danger-bg);
+}
+
+/* ---- 新建 / 重命名弹层 ---- */
+.conv-dialog-mask {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-overlay);
+  animation: fadeIn 150ms ease-out;
+}
+
+.conv-dialog {
+  width: 100%;
+  max-width: 340px;
+  padding: 20px;
+  background: var(--bg-card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  animation: slideUp 200ms var(--ease-out);
+}
+
+.conv-dialog-title {
+  font-size: var(--text-md);
+  font-weight: var(--font-semibold);
+  color: var(--color-gray-900);
+  margin-bottom: 16px;
+}
+
+.conv-dialog-label {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-gray-600);
+  margin-bottom: 6px;
+}
+
+.conv-dialog-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  font-size: var(--text-base);
+  font-family: inherit;
+  color: var(--color-gray-900);
+  background: var(--color-gray-50);
+  border: 1px solid var(--color-gray-300);
+  border-radius: var(--radius-md);
+  outline: none;
+  transition: border-color var(--duration-fast) var(--ease-default);
+}
+
+.conv-dialog-input:focus {
+  border-color: var(--color-primary);
+  background: var(--bg-card);
+}
+
+.conv-dialog-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.conv-dialog-btn {
+  flex: 1;
+  padding: 10px;
+  font-size: var(--text-base);
+  font-family: inherit;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-gray-100);
+  color: var(--color-gray-800);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-default);
+}
+
+.conv-dialog-btn:hover {
+  background: var(--color-gray-200);
+}
+
+.conv-dialog-btn.primary {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.conv-dialog-btn.primary:hover {
+  background: var(--color-primary-dark);
+}
+
+.conv-dialog-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---- 遮罩（移动端） ---- */
+.sidebar-mask {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-overlay) + 1);
+  background: var(--bg-overlay);
+  opacity: 0;
+  transition: opacity var(--duration-normal) var(--ease-default);
+}
+
+/* ============================================
+   响应式：<900px 变成抽屉
+   ============================================ */
+@media (max-width: 899px) {
+  .conversation-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 78vw;
+    max-width: 300px;
+    z-index: calc(var(--z-overlay) + 2);
+    transform: translateX(-100%);
+    transition: transform var(--duration-normal) var(--ease-out);
+    box-shadow: var(--shadow-xl);
+  }
+
+  .conversation-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar-mask.visible {
+    display: block;
+    opacity: 1;
+  }
+
+  /* 抽屉态下「更多」按钮常显，手机上没法 hover */
+  .conversation-more {
+    display: flex;
+  }
+}
+
+/* 桌面端隐藏遮罩 */
+@media (min-width: 900px) {
+  .sidebar-mask {
+    display: none !important;
+  }
+}

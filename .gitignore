@@ -1,2 +1,6 @@
 node_modules
 .w*
+.idea/
+
+# 线上 D1 备份
+backup-*.sql

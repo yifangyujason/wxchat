@@ -437,7 +437,7 @@ const SearchUI = {
         }
 
         return `
-            <div class="search-result-item" data-message-id="${result.id}" data-type="${result.type}">
+            <div class="search-result-item" data-message-id="${result.id}" data-type="${result.type}" data-conversation-id="${result.conversationId || result.conversation_id || ''}">
                 <div class="result-icon">${result.icon}</div>
                 <div class="result-content">
                     <div class="result-header">
@@ -574,26 +574,38 @@ const SearchUI = {
     // 处理结果点击
     handleResultClick(resultItem) {
         const messageId = resultItem.dataset.messageId;
-        const messageType = resultItem.dataset.type;
+        const conversationId = resultItem.dataset.conversationId;
 
         // 关闭搜索模态框
         this.hideSearchModal();
 
-        // 定位到对应消息
-        if (window.MessageHandler && typeof MessageHandler.locateMessage === 'function') {
-            MessageHandler.locateMessage(messageId);
-        } else {
-            // 备用方案：滚动到对应消息
+        const locate = () => {
+            if (window.MessageHandler && typeof MessageHandler.locateMessage === 'function') {
+                MessageHandler.locateMessage(messageId);
+                return;
+            }
             const messageElement = document.querySelector(`[data-message-id="${messageId}"]`);
             if (messageElement) {
                 messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                // 高亮显示
                 messageElement.classList.add('message-highlight');
                 setTimeout(() => {
                     messageElement.classList.remove('message-highlight');
                 }, 3000);
             }
+        };
+
+        // 结果属于其他会话时，先切过去再定位
+        const currentId = window.ConversationManager
+            ? Number(ConversationManager.getCurrentConversationId())
+            : null;
+
+        if (conversationId && currentId !== null && Number(conversationId) !== currentId) {
+            ConversationManager.switchConversation(Number(conversationId));
+            setTimeout(locate, 450);
+            return;
         }
+
+        locate();
     },
 
     // 添加到搜索历史

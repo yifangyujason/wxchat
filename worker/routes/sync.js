@@ -2,55 +2,6 @@ import { Hono } from 'hono'
 
 const sync = new Hono()
 
-// AI消息处理接口
-sync.post('/ai/message', async (c) => {
-  try {
-    const { DB } = c.env
-    const { content, deviceId, type = 'ai_response' } = await c.req.json()
-
-    if (!content || !deviceId) {
-      return c.json({
-        success: false,
-        error: '内容和设备ID不能为空'
-      }, 400)
-    }
-
-    // 将AI消息作为特殊的文本消息存储，在内容前添加标识符
-    let messageContent = content;
-    if (type === 'ai_response') {
-      messageContent = `[AI] ${content}`;
-    } else if (type === 'ai_thinking') {
-      messageContent = `[AI-THINKING] ${content}`;
-    }
-
-    // 存储AI消息到数据库（使用text类型）
-    const stmt = DB.prepare(`
-      INSERT INTO messages (type, content, device_id)
-      VALUES (?, ?, ?)
-    `)
-
-    const result = await stmt.bind('text', messageContent, deviceId).run()
-
-    return c.json({
-      success: true,
-      data: {
-        id: result.meta.last_row_id,
-        type: 'text',
-        content: messageContent,
-        device_id: deviceId,
-        timestamp: new Date().toISOString(),
-        originalType: type
-      }
-    })
-  } catch (error) {
-    console.error('AI消息存储失败:', error)
-    return c.json({
-      success: false,
-      error: error.message
-    }, 500)
-  }
-})
-
 // 设备同步
 sync.post('/sync', async (c) => {
   try {
@@ -77,11 +28,12 @@ sync.post('/sync', async (c) => {
   }
 })
 
-// 数据清理 - 清空所有数据
+// 数据清理 - 默认清空当前会话；不传 conversationId 时清空全部
 sync.post('/clear-all', async (c) => {
   try {
     const { DB, R2 } = c.env
-    const { confirmCode } = await c.req.json()
+    const body = await c.req.json()
+    const { confirmCode } = body
 
     // 简单的确认码验证
     if (confirmCode !== '1234') {
@@ -91,20 +43,39 @@ sync.post('/clear-all', async (c) => {
       }, 400)
     }
 
-    // 统计清理前的数据
-    const messageCountStmt = DB.prepare('SELECT COUNT(*) as count FROM messages')
-    const fileCountStmt = DB.prepare('SELECT COUNT(*) as count, COALESCE(SUM(file_size), 0) as totalSize FROM files')
+    // 指定会话时只清该会话，否则清全部（保持旧行为）
+    const scopedConversationId = body.conversationId !== undefined && body.conversationId !== 'all'
+      ? Number(body.conversationId)
+      : null
+    const isScoped = Number.isInteger(scopedConversationId) && scopedConversationId > 0
 
-    const messageCount = await messageCountStmt.first()
-    const fileStats = await fileCountStmt.first()
+    const messageCountStmt = isScoped
+      ? DB.prepare('SELECT COUNT(*) as count FROM messages WHERE conversation_id = ?')
+      : DB.prepare('SELECT COUNT(*) as count FROM messages')
 
-    // 获取所有文件的R2 keys
-    const filesStmt = DB.prepare('SELECT r2_key FROM files')
-    const files = await filesStmt.all()
+    const filesStmt = isScoped
+      ? DB.prepare(`
+          SELECT DISTINCT f.id, f.r2_key, f.file_size
+          FROM messages m INNER JOIN files f ON m.file_id = f.id
+          WHERE m.conversation_id = ?
+        `)
+      : DB.prepare('SELECT id, r2_key, file_size FROM files')
+
+    const messageCount = isScoped
+      ? await messageCountStmt.bind(scopedConversationId).first()
+      : await messageCountStmt.first()
+
+    const files = isScoped
+      ? await filesStmt.bind(scopedConversationId).all()
+      : await filesStmt.all()
+
+    const fileRows = files.results || []
+    const totalFileSize = fileRows.reduce((sum, row) => sum + (row.file_size || 0), 0)
 
     // 删除R2中的所有文件
     let deletedFilesCount = 0
-    for (const file of files.results) {
+    for (const file of fileRows) {
+      if (!file.r2_key) continue
       try {
         await R2.delete(file.r2_key)
         deletedFilesCount++
@@ -113,24 +84,35 @@ sync.post('/clear-all', async (c) => {
       }
     }
 
-    // 清空数据库表
-    const deleteMessagesStmt = DB.prepare('DELETE FROM messages')
-    const deleteFilesStmt = DB.prepare('DELETE FROM files')
-    const deleteDevicesStmt = DB.prepare('DELETE FROM devices')
-
-    // 执行删除操作
-    await deleteMessagesStmt.run()
-    await deleteFilesStmt.run()
-    await deleteDevicesStmt.run()
+    // 删除数据库记录
+    if (isScoped) {
+      const deleteFilesStmt = DB.prepare('DELETE FROM files WHERE id = ?')
+      for (const row of fileRows) {
+        if (!row.id) continue
+        try {
+          await deleteFilesStmt.bind(row.id).run()
+        } catch (error) {
+          // 静默处理
+        }
+      }
+      await DB.prepare('DELETE FROM messages WHERE conversation_id = ?')
+        .bind(scopedConversationId)
+        .run()
+    } else {
+      await DB.prepare('DELETE FROM messages').run()
+      await DB.prepare('DELETE FROM files').run()
+      await DB.prepare('DELETE FROM devices').run()
+    }
 
     return c.json({
       success: true,
       data: {
         deletedMessages: messageCount.count,
-        deletedFiles: fileStats.count,
-        deletedFileSize: fileStats.totalSize,
+        deletedFiles: fileRows.length,
+        deletedFileSize: totalFileSize,
         deletedR2Files: deletedFilesCount,
-        message: '所有数据已成功清理'
+        conversationId: isScoped ? scopedConversationId : 'all',
+        message: isScoped ? '当前会话已清空' : '所有数据已成功清理'
       }
     })
   } catch (error) {

@@ -11,7 +11,7 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "wxchat"
-database_id = "b58dde57-d777-459f-a6b3-ae4de9c16368"
+database_id = "aeda247f-2856-465f-b5ab-c9b772134643"
 
 # R2 存储桶绑定
 [[r2_buckets]]

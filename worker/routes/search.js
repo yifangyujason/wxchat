@@ -11,6 +11,7 @@ search.get('/', async (c) => {
     const timeRange = c.req.query('timeRange') || 'all'
     const deviceId = c.req.query('deviceId') || 'all'
     const fileType = c.req.query('fileType') || 'all'
+    const conversationId = c.req.query('conversationId') || 'all'
     const limit = parseInt(c.req.query('limit') || '100')
     const offset = parseInt(c.req.query('offset') || '0')
 
@@ -103,12 +104,24 @@ search.get('/', async (c) => {
 
     // 构建完整查询
     const joinClause = joinConditions.length > 0 ? joinConditions.join(' ') : ''
-    const whereClause = whereConditions.length > 0 ? `WHERE (${whereConditions.join(' OR ')})` : ''
+
+    // 会话过滤必须与其他条件 AND，不能混进 OR 组
+    const convParams = []
+    let convClause = ''
+    if (conversationId !== 'all' && Number.isInteger(Number(conversationId))) {
+      convClause = 'm.conversation_id = ?'
+      convParams.push(Number(conversationId))
+    }
+
+    const orClause = whereConditions.length > 0 ? `(${whereConditions.join(' OR ')})` : ''
+    const whereParts = [convClause, orClause].filter(Boolean)
+    const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : ''
 
     let selectFields = `
       m.id,
       m.type,
       m.content,
+      m.conversation_id,
       m.device_id,
       m.timestamp,
       f.original_name,
@@ -140,10 +153,10 @@ search.get('/', async (c) => {
     const dataStmt = DB.prepare(dataQuery)
 
     // 为计数查询添加参数
-    const countParams = [...params]
+    const countParams = [...convParams, ...params]
     
     // 为数据查询添加分页参数
-    const dataParams = [...params, limit, offset]
+    const dataParams = [...convParams, ...params, limit, offset]
 
     const [countResult, dataResult] = await Promise.all([
       countStmt.bind(...countParams).first(),
@@ -161,7 +174,8 @@ search.get('/', async (c) => {
         type,
         timeRange,
         deviceId,
-        fileType
+        fileType,
+        conversationId
       }
     })
 

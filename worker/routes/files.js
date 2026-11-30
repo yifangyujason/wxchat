@@ -2,6 +2,8 @@ import { Hono } from 'hono'
 
 const files = new Hono()
 
+const DEFAULT_CONVERSATION_ID = 1
+
 // 文件上传
 files.post('/upload', async (c) => {
   try {
@@ -9,12 +11,22 @@ files.post('/upload', async (c) => {
     const formData = await c.req.formData()
     const file = formData.get('file')
     const deviceId = formData.get('deviceId')
+    const conversationId = Number(formData.get('conversationId') || DEFAULT_CONVERSATION_ID)
 
     if (!file || !deviceId) {
       return c.json({
         success: false,
         error: '文件和设备ID不能为空'
       }, 400)
+    }
+
+    const convStmt = DB.prepare('SELECT id FROM conversations WHERE id = ?')
+    const conversation = await convStmt.bind(conversationId).first()
+    if (!conversation) {
+      return c.json({
+        success: false,
+        error: '会话不存在'
+      }, 404)
     }
 
     // 文件大小不限制
@@ -59,11 +71,15 @@ files.post('/upload', async (c) => {
 
       // 创建文件消息
       const messageStmt = DB.prepare(`
-        INSERT INTO messages (type, file_id, device_id)
-        VALUES (?, ?, ?)
+        INSERT INTO messages (type, file_id, conversation_id, device_id)
+        VALUES (?, ?, ?, ?)
       `)
 
-      await messageStmt.bind('file', fileResult.meta.last_row_id, deviceId).run()
+      const messageResult = await messageStmt.bind('file', fileResult.meta.last_row_id, conversationId, deviceId).run()
+
+      // 更新会话活跃时间，用于侧栏排序
+      const touchStmt = DB.prepare("UPDATE conversations SET updated_at = datetime('now', '+8 hours') WHERE id = ?")
+      await touchStmt.bind(conversationId).run()
 
       return c.json({
         success: true,
@@ -71,7 +87,9 @@ files.post('/upload', async (c) => {
           fileId: fileResult.meta.last_row_id,
           fileName: file.name,
           fileSize: file.size,
-          r2Key: r2Key
+          r2Key: r2Key,
+          conversationId,
+          messageId: messageResult.meta.last_row_id
         }
       })
     } catch (dbError) {

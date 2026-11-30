@@ -361,6 +361,10 @@ const FileUpload = {
     // 上传单个文件
     async uploadSingleFile(file, current, total) {
         const deviceId = Utils.getDeviceId();
+        const conversationId = (window.ConversationManager &&
+            typeof ConversationManager.getCurrentConversationId === 'function')
+            ? ConversationManager.getCurrentConversationId()
+            : 1;
 
         // 更新当前上传进度显示
         this.updateBatchProgress(file.name, current, total);
@@ -368,7 +372,7 @@ const FileUpload = {
         // 上传文件（带进度）
         const result = await API.uploadFile(file, deviceId, (progress) => {
             this.updateFileProgress(progress);
-        });
+        }, conversationId);
 
         return result;
     },

@@ -70,6 +70,50 @@
     animation: highlightDelete 0.4s ease forwards;
 }
 
+.message.highlight-select {
+    animation: highlightSelect 0.6s ease;
+    box-shadow: 0 0 0 2px #1aad19;
+    position: relative;
+    z-index: 100;
+}
+
+.text-selectable {
+    user-select: text !important;
+    -webkit-user-select: text !important;
+    -moz-user-select: text !important;
+    -ms-user-select: text !important;
+    cursor: text;
+}
+
+.text-selectable * {
+    user-select: text !important;
+    -webkit-user-select: text !important;
+    -moz-user-select: text !important;
+    -ms-user-select: text !important;
+    pointer-events: auto !important;
+}
+
+/* 移动端特殊样式 */
+.text-selectable-mobile {
+    -webkit-touch-callout: default !important;
+    -webkit-user-select: text !important;
+    user-select: text !important;
+}
+
+/* 选中文本的样式 */
+.text-selectable::selection {
+    background: rgba(26, 173, 25, 0.3);
+}
+
+.text-selectable::-moz-selection {
+    background: rgba(26, 173, 25, 0.3);
+}
+
+@keyframes highlightSelect {
+    0%, 100% { background: transparent; }
+    50% { background: rgba(26, 173, 25, 0.1); }
+}
+
 @keyframes highlightCopy {
     0%, 100% { background: transparent; }
     50% { background: rgba(7, 193, 96, 0.15); }

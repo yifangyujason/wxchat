@@ -19,10 +19,11 @@ const requiredFiles = [
     'public/css/layout.css',
     'public/css/messages.css',
     'public/css/input.css',
-    'public/css/ai-chat.css',
     'public/css/modals.css',
     'public/css/auth-page.css',
     'public/css/mobile.css',
+    'public/css/conversations.css',
+    'public/css/chat-redesign.css',
     'public/js/config.js',
     'public/js/utils.js',
     'public/js/auth.js',
@@ -31,9 +32,12 @@ const requiredFiles = [
     'public/js/fileUpload.js',
     'public/js/messageHandler.js',
     'public/js/realtime.js',
+    'public/js/conversation/conversationManager.js',
+    'public/js/conversation/conversationUI.js',
     'public/js/pwa.js',
     'public/js/app.js',
-    'worker/index.js'
+    'worker/index.js',
+    'worker/routes/conversations.js'
 ];
 
 let allFilesExist = true;

@@ -5,6 +5,7 @@ const CONFIG = {
     API: {
         BASE_URL: '',  // 使用相对路径
         ENDPOINTS: {
+            CONVERSATIONS: '/api/conversations',
             MESSAGES: '/api/messages',
             FILES_UPLOAD: '/api/files/upload',
             FILES_DOWNLOAD: '/api/files/download',
@@ -29,7 +30,7 @@ const CONFIG = {
     
     // UI 配置
     UI: {
-        AUTO_REFRESH_INTERVAL: 1000, // 1秒自动刷新（更快响应）
+        AUTO_REFRESH_INTERVAL: 30000, // 兜底轮询 30 秒一次（SSE 推送正常时不走这里；手动刷新见顶栏刷新按钮）
         MESSAGE_LOAD_LIMIT: 50, // 每次加载消息数量
         ANIMATION_DURATION: 100, // 动画持续时间(ms)（更快动画）
         TYPING_INDICATOR_DELAY: 1000, // 输入指示器延迟
@@ -49,39 +50,9 @@ const CONFIG = {
     // 消息类型
     MESSAGE_TYPES: {
         TEXT: 'text',
-        FILE: 'file',
-        AI_THINKING: 'ai_thinking',
-        AI_RESPONSE: 'ai_response'
+        FILE: 'file'
     },
 
-    // AI 配置
-    AI: {
-        ENABLED: true,
-        API_BASE_URL: 'https://api.siliconflow.cn/v1',
-        API_KEY: 'sk-jcjftvgfaismslthkpdnsabzpkpidqatyajoesdowcutyoyh',
-        MODEL: 'deepseek-ai/DeepSeek-R1',
-        MAX_TOKENS: 4000,
-        TEMPERATURE: 0.7,
-        STREAM: true,
-        THINKING_INDICATOR: '🤔 AI正在思考...',
-        RESPONSE_INDICATOR: '🤖 AI助手',
-        MODE_INDICATOR: '🤖 AI模式'
-    },
-
-    // AI图片生成配置
-    IMAGE_GEN: {
-        ENABLED: true,
-        API_KEY: 'sk-cowojsuuakqrsaizlldlimbhewnokgjhvczjnwwydxnvrczv',
-        MODEL: 'Kwai-Kolors/Kolors',
-        DEFAULT_SIZE: '1024x1024',
-        DEFAULT_STEPS: 20,
-        DEFAULT_GUIDANCE: 7.5,
-        MAX_PROMPT_LENGTH: 1000,
-        GENERATING_INDICATOR: '🎨 AI正在生成图片...',
-        UPLOADING_INDICATOR: '📤 正在保存图片...',
-        SUCCESS_INDICATOR: '✅ 图片生成完成'
-    },
-    
     // 文件类型图标映射 - 完整版
     FILE_ICONS: {
         // 图片文件
@@ -300,8 +271,6 @@ Object.freeze(CONFIG.FILE);
 Object.freeze(CONFIG.UI);
 Object.freeze(CONFIG.DEVICE);
 Object.freeze(CONFIG.MESSAGE_TYPES);
-Object.freeze(CONFIG.AI);
-Object.freeze(CONFIG.IMAGE_GEN);
 Object.freeze(CONFIG.FILE_ICONS);
 Object.freeze(CONFIG.FILE_EXTENSION_ICONS);
 Object.freeze(CONFIG.CLEAR);

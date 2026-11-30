@@ -42,6 +42,14 @@ const MessageHandler = {
         }, 2000);
     },
 
+    // 当前会话ID（交给 ConversationManager 统一管理）
+    getConversationId() {
+        if (window.ConversationManager && typeof ConversationManager.getCurrentConversationId === 'function') {
+            return ConversationManager.getCurrentConversationId();
+        }
+        return 1;
+    },
+
     // 初始化实时通信
     initRealtime() {
         // 检查是否支持SSE
@@ -66,8 +74,8 @@ const MessageHandler = {
             });
 
             Realtime.on('newMessages', (data) => {
-                // 立即加载消息，强制滚动到底部
-                this.loadMessages(true);
+                // 不要强制贴底：用户可能正在往上翻历史，是否滚动交给 loadMessages 判断
+                this.loadMessages(false);
             });
         } else {
             this.startAutoRefresh();
@@ -81,6 +89,43 @@ const MessageHandler = {
             e.preventDefault();
             this.sendMessage();
         });
+
+        // 切换会话：清空当前状态并重新加载该会话的消息
+        document.addEventListener('conversationChanged', (e) => {
+            const { conversationId, renamedOnly = false, forceReload = false } = e.detail || {};
+
+            // 只是改了名字/备注，不用重新拉消息
+            if (renamedOnly) return;
+
+            this.resetForConversationSwitch();
+
+            if (conversationId !== undefined || forceReload) {
+                this.loadMessages(true);
+            }
+        });
+    },
+
+    // 切换会话时重置分页与缓存状态
+    resetForConversationSwitch() {
+        this.lastMessages = [];
+        this.totalLoadedMessages = 0;
+        this.hasMoreMessages = true;
+        this.isLoading = false;
+        this.isLoadingMore = false;
+
+        // 清理无限滚动监听，等新数据回来再按需挂载
+        this.cleanupInfiniteScroll();
+
+        // 释放上一会话的图片 blob，避免内存泄漏
+        if (window.API && typeof API.clearImageBlobCache === 'function') {
+            API.clearImageBlobCache();
+        }
+
+        // 清空消息容器，避免切换瞬间看到上一个会话的内容
+        const container = UI.getMessageContainer();
+        if (container) {
+            container.innerHTML = '';
+        }
     },
     
     // 加载消息列表
@@ -93,7 +138,8 @@ const MessageHandler = {
         this.isLoading = true;
 
         try {
-            const messages = await API.getMessages();
+            const conversationId = this.getConversationId();
+            const messages = await API.getMessages({ conversationId });
 
             // 检测消息变化
             const hasChanges = this.detectMessageChanges(messages);
@@ -200,10 +246,11 @@ const MessageHandler = {
             const oldScrollTop = scrollContainer.scrollTop;
 
             // 加载更多消息
-            const moreMessages = await API.getMessages(
-                CONFIG.UI.LOAD_MORE_BATCH_SIZE,
-                this.totalLoadedMessages
-            );
+            const moreMessages = await API.getMessages({
+                conversationId: this.getConversationId(),
+                limit: CONFIG.UI.LOAD_MORE_BATCH_SIZE,
+                offset: this.totalLoadedMessages
+            });
 
             if (moreMessages && moreMessages.length > 0) {
                 // 合并消息（新加载的历史消息在前面）
@@ -301,12 +348,6 @@ const MessageHandler = {
             return;
         }
 
-        // 检查是否为AI消息
-        if (this.isAIMessage(content)) {
-            await this.handleAIMessage(content);
-            return;
-        }
-
         // 检查是否为清理指令
         if (this.isClearCommand(content)) {
             await this.handleClearCommand();
@@ -330,10 +371,15 @@ const MessageHandler = {
             UI.setConnectionStatus('connecting');
 
             const deviceId = Utils.getDeviceId();
-            await API.sendMessage(content, deviceId);
+            await API.sendMessage(content, deviceId, this.getConversationId());
 
             // 清空输入框
             UI.clearInput();
+
+            // 刷新侧栏的「最后一条消息 / 时间」
+            if (window.ConversationManager && typeof ConversationManager.refreshAfterSend === 'function') {
+                ConversationManager.refreshAfterSend();
+            }
 
             // 立即重新加载消息（发送消息后强制滚动到底部）
             await this.loadMessages(true);
@@ -360,53 +406,6 @@ const MessageHandler = {
             UI.setConnectionStatus('disconnected');
         } finally {
             UI.setSendButtonState(false, false);
-        }
-    },
-
-    // 检查是否为AI消息
-    isAIMessage(content) {
-        // 检查AI模式或消息内容
-        if (window.AIHandler && AIHandler.isAIMode) {
-            return true;
-        }
-
-        // 检查消息是否以AI标识开头
-        const trimmedContent = content.trim();
-        return trimmedContent.startsWith('🤖') ||
-               trimmedContent.toLowerCase().startsWith('ai:') ||
-               trimmedContent.toLowerCase().startsWith('ai ');
-    },
-
-    // 处理AI消息
-    async handleAIMessage(content) {
-
-        // 清空输入框
-        UI.clearInput();
-
-        // 检查AI模块是否可用
-        if (!window.AIHandler) {
-            UI.showError('AI模块未加载，请刷新页面重试');
-            return;
-        }
-
-        // 分发beforeMessageSend事件，让AI处理器接管
-        const event = new CustomEvent('beforeMessageSend', {
-            detail: { content },
-            cancelable: true
-        });
-
-        document.dispatchEvent(event);
-
-        // 如果事件被取消，说明AI处理器已接管
-        if (event.defaultPrevented) {
-            return;
-        }
-
-        // 如果AI处理器没有接管，直接调用AI处理
-        if (typeof AIHandler.handleAIMessage === 'function') {
-            await AIHandler.handleAIMessage(content);
-        } else {
-            UI.showError('AI功能暂时不可用');
         }
     },
 
@@ -456,12 +455,17 @@ const MessageHandler = {
             UI.setSendButtonState(true, true);
             UI.setConnectionStatus('connecting');
 
-            // 执行清理操作
-            const result = await API.clearAllData(confirmCode);
+            // 执行清理操作（只清当前会话）
+            const result = await API.clearAllData(confirmCode, this.getConversationId());
 
             // 清空前端界面
             UI.showEmpty('数据已清空，开始新的聊天吧！');
             this.lastMessages = [];
+
+            // 刷新侧栏统计
+            if (window.ConversationManager && typeof ConversationManager.refreshAfterSend === 'function') {
+                ConversationManager.refreshAfterSend();
+            }
 
             // 显示清理结果
             const resultMessage = `✅ 数据清理完成！\n\n📊 清理统计：\n• 删除消息：${result.deletedMessages} 条\n• 删除文件：${result.deletedFiles} 个\n• 释放空间：${Utils.formatFileSize(result.deletedFileSize)}\n• R2文件：${result.deletedR2Files} 个`;
@@ -662,6 +666,26 @@ const MessageHandler = {
         UI.showEmpty('消息已清空');
     },
     
+    // 定位到指定消息（搜索结果跳转用）
+    locateMessage(messageId) {
+        if (!messageId) return false;
+
+        const element = document.querySelector(`[data-message-id="${messageId}"]`);
+
+        if (!element) {
+            UI.showError('该消息不在当前加载范围内，可先向上滚动加载历史');
+            return false;
+        }
+
+        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        element.classList.add('message-highlight');
+        setTimeout(() => {
+            element.classList.remove('message-highlight');
+        }, 3000);
+
+        return true;
+    },
+
     // 搜索消息（预留功能）
     searchMessages(keyword) {
         // 预留：消息搜索功能

@@ -38,18 +38,6 @@ const FunctionMenu = {
         },
 
         {
-            id: 'ai-chat',
-            icon: '🤖',
-            title: 'AI助手',
-            action: 'aiChat'
-        },
-        {
-            id: 'ai-image-gen',
-            icon: '🎨',
-            title: 'AI绘画',
-            action: 'aiImageGen'
-        },
-        {
             id: 'clear-chat',
             icon: '🧹',
             title: '清理记录',
@@ -188,12 +176,6 @@ const FunctionMenu = {
                 this.handleSearch();
                 break;
 
-            case 'aiChat':
-                this.handleAiChat();
-                break;
-            case 'aiImageGen':
-                this.handleAiImageGen();
-                break;
             case 'clearChat':
                 this.handleClearChat();
                 break;
@@ -227,7 +209,11 @@ const FunctionMenu = {
 
                     // 上传文件
                     const deviceId = Utils.getDeviceId();
-                    await API.uploadFile(file, deviceId);
+                    const conversationId = (window.ConversationManager &&
+                        typeof ConversationManager.getCurrentConversationId === 'function')
+                        ? ConversationManager.getCurrentConversationId()
+                        : 1;
+                    await API.uploadFile(file, deviceId, null, conversationId);
 
                     // 刷新消息列表
                     setTimeout(async () => {
@@ -310,61 +296,6 @@ const FunctionMenu = {
                 if (window.SearchUI && typeof SearchUI.init === 'function') {
                     SearchUI.init();
                     SearchUI.showSearchModal();
-                }
-            }, 100);
-        }
-    },
-
-    // AI助手功能
-    handleAiChat() {
-        // 检查AI功能是否可用
-        if (!CONFIG.AI.ENABLED) {
-            this.insertTextToInput('🤖 AI功能暂未启用');
-            return;
-        }
-
-        // 切换AI模式
-        if (window.AIHandler && typeof AIHandler.toggleAIMode === 'function') {
-            const isAIMode = AIHandler.toggleAIMode();
-
-            // 如果启用了AI模式，在输入框中添加AI标识
-            if (isAIMode) {
-                this.insertTextToInput('🤖 ');
-            }
-        } else {
-            // 如果AI模块未加载，显示提示
-            this.insertTextToInput('🤖 AI模块正在加载中...');
-
-            // 尝试初始化AI模块
-            setTimeout(() => {
-                if (window.AIHandler && typeof AIHandler.init === 'function') {
-                    AIHandler.init();
-                }
-            }, 100);
-        }
-    },
-
-    // AI图片生成功能
-    handleAiImageGen() {
-        // 检查图片生成功能是否可用
-        if (!CONFIG.IMAGE_GEN.ENABLED) {
-            this.insertTextToInput('🎨 AI图片生成功能暂未启用');
-            return;
-        }
-
-        // 检查ImageGenUI是否已加载
-        if (window.ImageGenUI && typeof ImageGenUI.showImageGenModal === 'function') {
-            // 显示图片生成模态框
-            ImageGenUI.showImageGenModal();
-        } else {
-            // 如果UI模块未加载，显示提示
-            this.insertTextToInput('🎨 AI图片生成模块正在加载中...');
-
-            // 尝试初始化图片生成模块
-            setTimeout(() => {
-                if (window.ImageGenUI && typeof ImageGenUI.init === 'function') {
-                    ImageGenUI.init();
-                    ImageGenUI.showImageGenModal();
                 }
             }, 100);
         }

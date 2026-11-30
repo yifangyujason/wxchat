@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { getAssetFromKV } from '@cloudflare/kv-asset-handler'
 import { authRoutes, authMiddleware } from './auth.js'
+import conversationsRoutes from './routes/conversations.js'
 import messagesRoutes from './routes/messages.js'
 import filesRoutes from './routes/files.js'
 import searchRoutes from './routes/search.js'
@@ -24,6 +25,7 @@ app.route('/api/auth', authRoutes)
 app.use('*', authMiddleware)
 
 // 挂载API路由（需要认证）
+app.route('/api/conversations', conversationsRoutes)
 app.route('/api/messages', messagesRoutes)
 app.route('/api/files', filesRoutes)
 app.route('/api/search', searchRoutes)

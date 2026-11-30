@@ -36,6 +36,18 @@ class WeChatApp {
             UI.init();
             FileUpload.init();
 
+            // 初始化会话管理（必须在 MessageHandler 之前，消息加载依赖当前会话ID）
+            if (typeof ConversationManager !== 'undefined') {
+                ConversationManager.init();
+                await ConversationManager.loadConversations({ silent: true });
+                window.ConversationManager = ConversationManager;
+            }
+
+            if (typeof ConversationUI !== 'undefined') {
+                ConversationUI.init();
+                window.ConversationUI = ConversationUI;
+            }
+
             // 初始化功能组件 - 确保在UI初始化之后
             if (typeof FunctionMenu !== 'undefined') {
                 FunctionMenu.init();
@@ -59,30 +71,6 @@ class WeChatApp {
                 ContextMenu.init();
                 window.ContextMenu = ContextMenu;
                 console.log('✅ 右键菜单功能已启用');
-            }
-
-            // 初始化AI模块
-            if (typeof AIUI !== 'undefined') {
-                AIUI.init();
-                window.AIUI = AIUI;
-            }
-
-            if (typeof AIHandler !== 'undefined') {
-                const aiInitSuccess = AIHandler.init();
-                if (aiInitSuccess) {
-                    window.AIHandler = AIHandler;
-                }
-            }
-
-            // 初始化AI图片生成模块
-            if (typeof ImageGenUI !== 'undefined') {
-                ImageGenUI.init();
-                window.ImageGenUI = ImageGenUI;
-            }
-
-            if (typeof ImageGenHandler !== 'undefined') {
-                ImageGenHandler.init();
-                window.ImageGenHandler = ImageGenHandler;
             }
 
             // 初始化搜索模块
@@ -115,56 +103,104 @@ class WeChatApp {
         }
     }
 
-    // iOS Safari 视口修复
+    // 移动端视口修复（键盘弹出/收起时页面高度要跟着走）
     initIOSViewportFix() {
-        // 检测是否为iOS设备
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        const setVH = () => {
+            const vv = window.visualViewport;
+            // 优先用 visualViewport：键盘弹出/收起时它能拿到真实可视高度，
+            // 而 window.innerHeight 在 iOS 上键盘收起后经常停在旧值
+            const height = (vv && vv.height) ? vv.height : window.innerHeight;
+            const root = document.documentElement;
+            root.style.setProperty('--vh', `${height * 0.01}px`);
 
-        if (isIOS) {
-            // 设置CSS自定义属性来修复100vh问题
-            const setVH = () => {
-                const vh = window.innerHeight * 0.01;
-                document.documentElement.style.setProperty('--vh', `${vh}px`);
-            };
-
-            // 初始设置
-            setVH();
-
-            // 监听窗口大小变化（包括虚拟键盘弹出/收起）
-            window.addEventListener('resize', Utils.debounce(setVH, 100));
-            window.addEventListener('orientationchange', () => {
-                setTimeout(setVH, 500); // 延迟执行，等待方向改变完成
-            });
-
-            // 监听虚拟键盘事件
-            this.handleIOSKeyboard();
-        }
-    }
-
-    // 处理iOS虚拟键盘
-    handleIOSKeyboard() {
-        let initialViewportHeight = window.innerHeight;
-
-        const handleViewportChange = () => {
-            const currentHeight = window.innerHeight;
-            const heightDifference = initialViewportHeight - currentHeight;
-
-            // 如果高度减少超过150px，认为是虚拟键盘弹出
-            if (heightDifference > 150) {
-                document.body.classList.add('keyboard-open');
-                // 确保输入框可见
-                setTimeout(() => {
-                    const inputContainer = document.querySelector('.input-container');
-                    if (inputContainer) {
-                        inputContainer.scrollIntoView({ behavior: 'smooth', block: 'end' });
-                    }
-                }, 300);
-            } else {
-                document.body.classList.remove('keyboard-open');
+            // iOS 聚焦输入框时会把可视区往上挪（offsetTop > 0），
+            // 于是整页停在半腰、输入框被顶到上面去，还会拖出一条滚动条。
+            // 文档真的被滚了就先滚回原点（顺手收掉滚动条）；
+            // 滚不动时读剩下的偏移，用 --vv-top 做 transform 位移兜底
+            let top = (vv && vv.offsetTop) ? vv.offsetTop : 0;
+            if (top > 1) {
+                const scrolled = window.scrollY || document.documentElement.scrollTop || 0;
+                if (scrolled > 0) {
+                    // html 上有 scroll-behavior: smooth，直接 scrollTo 会「慢慢滚回去」，
+                    // 肉眼看就是输入框从顶部缓缓滑下来。这里临时切成 auto 瞬移
+                    const de = document.documentElement;
+                    const prevBehavior = de.style.scrollBehavior;
+                    de.style.scrollBehavior = 'auto';
+                    window.scrollTo(0, 0);
+                    de.style.scrollBehavior = prevBehavior;
+                    top = (vv && vv.offsetTop) ? vv.offsetTop : 0;
+                }
             }
+            // 补偿量最多等于被键盘吃掉的高度，防止偏移算爆了把输入框顶到屏幕外
+            const maxTop = Math.max(0, (window.innerHeight || 0) - height);
+            if (top > maxTop) top = maxTop;
+            root.style.setProperty('--vv-top', `${top}px`);
         };
 
-        window.addEventListener('resize', Utils.debounce(handleViewportChange, 100));
+        setVH();
+
+        // 用 rAF 节流而不是 debounce：
+        // debounce 会一直等键盘动画结束才执行，导致输入框「过一会儿才下来」
+        let rafId = 0;
+        const scheduleVH = () => {
+            if (rafId) return;
+            rafId = requestAnimationFrame(() => {
+                rafId = 0;
+                setVH();
+            });
+        };
+
+        window.addEventListener('resize', scheduleVH);
+        window.addEventListener('orientationchange', () => {
+            scheduleVH();
+            setTimeout(setVH, 350);
+        });
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', scheduleVH);
+            window.visualViewport.addEventListener('scroll', scheduleVH);
+        }
+
+        // iOS 在键盘动画期间并不可靠地派发 resize，只在首尾给一两个事件，
+        // 所以聚焦/失焦后开一段 rAF 轮询，逐帧把高度跟住
+        let pollId = 0;
+        const stopPoll = () => {
+            if (pollId) {
+                cancelAnimationFrame(pollId);
+                pollId = 0;
+            }
+        };
+        const pollViewport = (duration = 900) => {
+            stopPoll();
+            const deadline = performance.now() + duration;
+            const tick = () => {
+                setVH();
+                if (performance.now() < deadline) {
+                    pollId = requestAnimationFrame(tick);
+                } else {
+                    pollId = 0;
+                }
+            };
+            pollId = requestAnimationFrame(tick);
+        };
+
+        const resync = (stickBottom, duration) => {
+            scheduleVH();
+            pollViewport(duration);
+            if (stickBottom && window.UI && typeof UI.scrollToBottom === 'function') {
+                setTimeout(() => UI.scrollToBottom(), 360);
+            }
+        };
+        document.addEventListener('focusin', (e) => {
+            if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) {
+                // 聚焦前本来就在底部，缩高后要继续贴底
+                const wasAtBottom = window.UI && typeof UI.isAtBottom === 'function'
+                    ? UI.isAtBottom()
+                    : false;
+                resync(wasAtBottom, 1000);
+            }
+        });
+        document.addEventListener('focusout', () => resync(false, 600));
     }
 
     // 检查浏览器兼容性
@@ -349,27 +385,7 @@ window.MessageHandler = MessageHandler;
 if (typeof PWA !== 'undefined') {
     window.PWA = PWA;
 }
-// AI模块全局导出
-if (typeof AIAPI !== 'undefined') {
-    window.AIAPI = AIAPI;
-}
-if (typeof AIUI !== 'undefined') {
-    window.AIUI = AIUI;
-}
-if (typeof AIHandler !== 'undefined') {
-    window.AIHandler = AIHandler;
-}
-
-// AI图片生成模块全局导出
-if (typeof ImageGenAPI !== 'undefined') {
-    window.ImageGenAPI = ImageGenAPI;
-}
-if (typeof ImageGenUI !== 'undefined') {
-    window.ImageGenUI = ImageGenUI;
-}
-if (typeof ImageGenHandler !== 'undefined') {
-    window.ImageGenHandler = ImageGenHandler;
-}
+// AI模块已移除（2026-11）
 
 // 搜索模块全局导出
 if (typeof SearchAPI !== 'undefined') {
@@ -394,12 +410,6 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
         FileUpload,
         MessageHandler,
         PWA: typeof PWA !== 'undefined' ? PWA : undefined,
-        AIAPI: typeof AIAPI !== 'undefined' ? AIAPI : undefined,
-        AIUI: typeof AIUI !== 'undefined' ? AIUI : undefined,
-        AIHandler: typeof AIHandler !== 'undefined' ? AIHandler : undefined,
-        ImageGenAPI: typeof ImageGenAPI !== 'undefined' ? ImageGenAPI : undefined,
-        ImageGenUI: typeof ImageGenUI !== 'undefined' ? ImageGenUI : undefined,
-        ImageGenHandler: typeof ImageGenHandler !== 'undefined' ? ImageGenHandler : undefined,
         SearchAPI: typeof SearchAPI !== 'undefined' ? SearchAPI : undefined,
         SearchUI: typeof SearchUI !== 'undefined' ? SearchUI : undefined,
         SearchHandler: typeof SearchHandler !== 'undefined' ? SearchHandler : undefined

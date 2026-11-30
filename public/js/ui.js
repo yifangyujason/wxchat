@@ -296,89 +296,6 @@ const UI = {
         }
     },
 
-    // 添加AI消息到列表
-    addAIMessage(message) {
-        console.log('UI: 添加AI消息', { message });
-
-        // 检查必要的元素
-        if (!this.elements.messageList) {
-            console.error('UI: messageList 元素不存在');
-            return;
-        }
-
-        // 检查用户是否在底部
-        const wasAtBottom = this.isAtBottom();
-
-        // 如果当前是空状态，先清空
-        if (this.elements.messageList.querySelector('.empty-state')) {
-            console.log('UI: 清空空状态');
-            this.elements.messageList.innerHTML = '';
-            this.messageCache.clear();
-        }
-
-        // 如果消息已存在，不重复添加
-        if (this.messageCache.has(message.id)) {
-            console.log('UI: 消息已存在，跳过添加', { messageId: message.id });
-            return;
-        }
-
-        // 使用AIUI创建AI消息元素
-        let messageElement;
-        if (window.AIUI && typeof AIUI.createAIMessageElement === 'function') {
-            console.log('UI: 使用AIUI创建AI消息元素');
-            messageElement = AIUI.createAIMessageElement(message);
-        } else {
-            console.log('UI: AIUI不可用，使用降级处理');
-            // 降级处理：使用普通消息元素
-            messageElement = this.createMessageElement(message, 'ai-system');
-            messageElement.classList.add('ai');
-        }
-
-        if (!messageElement) {
-            console.error('UI: 消息元素创建失败');
-            return;
-        }
-
-        console.log('UI: 准备添加消息元素到DOM', { messageElement });
-
-        // 添加到末尾
-        this.elements.messageList.appendChild(messageElement);
-        this.messageCache.set(message.id, messageElement);
-
-        console.log('UI: 消息元素已添加到DOM');
-
-        // 添加淡入动画
-        requestAnimationFrame(() => {
-            messageElement.classList.add('fade-in');
-        });
-
-        // 强制滚动到底部
-        this.scrollToBottom();
-
-        console.log('UI: AI消息添加完成');
-    },
-
-    // 更新AI思考过程
-    updateAIThinking(thinkingId, thinking) {
-        if (window.AIUI && typeof AIUI.updateThinkingContent === 'function') {
-            AIUI.updateThinkingContent(thinkingId, thinking);
-        }
-    },
-
-    // 更新AI响应
-    updateAIResponse(responseId, chunk, fullResponse) {
-        if (window.AIUI && typeof AIUI.updateResponseContent === 'function') {
-            AIUI.updateResponseContent(responseId, chunk, fullResponse);
-        }
-    },
-
-    // 完成AI响应
-    completeAIResponse(responseId, finalContent) {
-        if (window.AIUI && typeof AIUI.completeResponse === 'function') {
-            AIUI.completeResponse(responseId, finalContent);
-        }
-    },
-
     // 移除消息
     removeMessage(messageId) {
         const messageElement = document.querySelector(`[data-message-id="${messageId}"]`);
@@ -386,33 +303,8 @@ const UI = {
             messageElement.remove();
             this.messageCache.delete(messageId);
         }
-
-        // 如果是AI消息，也从AI UI中移除
-        if (window.AIUI && typeof AIUI.removeAIMessage === 'function') {
-            AIUI.removeAIMessage(messageId);
-        }
     },
 
-    // 更新AI模式状态
-    updateAIMode(isAIMode) {
-        console.log('UI: 更新AI模式状态', { isAIMode });
-
-        // 使用AIUI更新模式指示器
-        if (window.AIUI && typeof AIUI.updateAIModeIndicator === 'function') {
-            AIUI.updateAIModeIndicator(isAIMode);
-        }
-
-        // 更新输入框样式
-        const inputContainer = document.querySelector('.input-container');
-        if (inputContainer) {
-            if (isAIMode) {
-                inputContainer.classList.add('ai-mode');
-            } else {
-                inputContainer.classList.remove('ai-mode');
-            }
-        }
-    },
-    
     // 检查是否在底部
     isAtBottom() {
         const container = this.elements.messageList;
@@ -422,28 +314,32 @@ const UI = {
 
     // 滚动到底部
     scrollToBottom() {
-        // 使用requestAnimationFrame确保DOM更新完成后再滚动
-        requestAnimationFrame(() => {
+        const stick = () => {
             const container = this.elements.messageList;
+            if (!container) return;
 
-            // iOS Safari 特殊处理
-            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+            // 以最后一条消息为准贴底，比直接赋 scrollHeight 更稳
+            const last = container.lastElementChild;
+            if (last && typeof last.scrollIntoView === 'function') {
+                last.scrollIntoView({ block: 'end', behavior: 'auto' });
+            }
 
-            if (isIOS) {
-                // iOS上使用smooth滚动可能有问题，使用多重方法确保滚动
-                container.scrollTo({
-                    top: container.scrollHeight,
-                    behavior: 'auto' // iOS上auto比smooth更可靠
-                });
-
-                // 备用方法
-                setTimeout(() => {
-                    container.scrollTop = container.scrollHeight;
-                }, 50);
+            // 显式 behavior:'auto'，绕开 CSS 的 scroll-behavior:smooth，
+            // 否则多次赋值会互相打断，停在半路
+            if (typeof container.scrollTo === 'function') {
+                container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
             } else {
                 container.scrollTop = container.scrollHeight;
             }
-        });
+        };
+
+        // 使用requestAnimationFrame确保DOM更新完成后再滚动
+        requestAnimationFrame(stick);
+
+        // 卡片/图片加载、输入框变高后高度会变，补几次贴底
+        setTimeout(stick, 120);
+        setTimeout(stick, 360);
+        setTimeout(stick, 800);
     },
     
     // 设置发送按钮状态 - 微信移动端风格
@@ -533,7 +429,16 @@ const UI = {
         if (!statusElement) {
             statusElement = document.createElement('div');
             statusElement.className = 'connection-status';
-            document.body.appendChild(statusElement);
+            // 优先放进页头，避免浮在右上角挡住内容
+            const header = document.querySelector('.chat-header');
+            const anchor = document.getElementById('renameConversationBtn');
+            if (header && anchor && anchor.parentNode === header) {
+                header.insertBefore(statusElement, anchor);
+            } else if (header) {
+                header.appendChild(statusElement);
+            } else {
+                document.body.appendChild(statusElement);
+            }
         }
 
         const isOnline = status === 'connected';
